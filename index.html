@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Private Call</title>
+<style>
+body{margin:0;background:#111;color:#eee;font-family:sans-serif;text-align:center;padding:12px}
+video{width:100%;max-width:520px;background:#000;border-radius:10px;margin:4px 0}
+#me{max-width:160px}
+button{padding:12px 16px;margin:4px;border:0;border-radius:8px;font-size:16px}
+#link{word-break:break-all;color:#8cf}
+</style>
+</head>
+<body>
+<p id="status">Start chapun</p>
+<video id="them" autoplay playsinline></video><br>
+<video id="me" autoplay playsinline muted></video><br>
+<button id="start">Start</button>
+<button id="copy" hidden>Link copy</button>
+<button id="mic">Mic off</button>
+<button id="cam">Camera off</button>
+<button id="end">End</button>
+<p id="link"></p>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const say = t => $('status').textContent = t;
+const room = location.hash.slice(1);
+let stream, peer, call;
+
+function attach(c) {
+  call = c;
+  c.on('stream', s => { $('them').srcObject = s; say('Connected'); });
+  c.on('close', () => { $('them').srcObject = null; call = null; say('Call shesh'); });
+}
+
+$('start').onclick = async () => {
+  $('start').disabled = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: true, video: true});
+  } catch (e) {
+    $('start').disabled = false;
+    return say('Camera/mic permission din');
+  }
+  $('me').srcObject = stream;
+  // random 128-bit ID: link ta na janle keu guess korte parbe na
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+                        b => b.toString(16).padStart(2, '0')).join('');
+  peer = new Peer(id);
+  peer.on('error', e => say('Somossha: ' + e.type));
+  peer.on('open', () => {
+    if (room) {
+      say('Call jacche... onno jon accept korle connect hobe');
+      attach(peer.call(room, stream));
+    } else {
+      const url = location.href.split('#')[0] + '#' + id;
+      $('link').textContent = url;
+      $('copy').hidden = false;
+      $('copy').onclick = () => navigator.clipboard.writeText(url);
+      say('Link ta pathan, ei page khola rakhun');
+    }
+  });
+  peer.on('call', c => {
+    if (room || call || !confirm('Keu call korche. Accept korben?')) return c.close();
+    c.answer(stream);
+    attach(c);
+  });
+};
+
+function toggle(kind, btn, name) {
+  if (!stream) return;
+  const t = stream.getTracks().find(t => t.kind === kind);
+  t.enabled = !t.enabled;
+  btn.textContent = name + (t.enabled ? ' off' : ' on');
+}
+$('mic').onclick = () => toggle('audio', $('mic'), 'Mic');
+$('cam').onclick = () => toggle('video', $('cam'), 'Camera');
+$('end').onclick = () => {
+  if (call) call.close();
+  if (peer) peer.destroy();
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  say('Call shesh. Abar korte page reload din');
+};
+</script>
+</body>
+</html>
